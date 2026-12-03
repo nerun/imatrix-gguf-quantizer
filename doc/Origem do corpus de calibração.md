@@ -26,7 +26,7 @@ Mais tarde, na mesma discussão, Kalomaze testou outra ideia: escolher os trecho
 
 ## Dampf (Dampfinchen): V2 e V3
 
-Em 14 de maio de 2024, Dampf publicou três variantes da `groups_merged.txt` de Kalomaze. Ele achou que faltavam histórias, conversas, roleplay em vários estilos e charadas, e acrescentou exemplos tirados de conjuntos públicos do Hugging Face e de sites. Ele não listou as fontes.
+Em 14 de maio de 2024, Dampf publicou três variantes do `groups_merged.txt` de Kalomaze. Ele achou que faltavam histórias, conversas, roleplay em vários estilos e charadas, e acrescentou exemplos tirados de conjuntos públicos do Hugging Face e de sites. Ele não listou as fontes.
 
 | Variante | Conteúdo |
 | --- | --- |
@@ -40,19 +40,49 @@ Dampf não deu link para os dados de TurboDerp, mas a origem foi confirmada pelo
 
 O material de TurboDerp só entrou nessas duas variantes. A `enhancedV2` simples e a V3 não têm nada dele, e as derivadas posteriores partem da V3: a v3 e a v5 de bartowski, também sem material de TurboDerp, e a v4\_1 e v5\_rc de tristandruyen.
 
-### Desempenho: os três ficaram parecidos
+### Desempenho: diferenças pequenas
 
-Os testes foram feitos por InferenceIllusionist. No caso mais completo, com Llama 3 8B base em Q4\_K\_S, as diferenças entre o arquivo de Kalomaze, a V2 e a V3 foram pequenas, e cada um ganhou em alguma medida.
+Os testes foram feitos por InferenceIllusionist, com a ferramenta de perplexidade do llama.cpp. Ele comparou cada modelo comprimido com o original, sem compressão, sempre no mesmo texto de avaliação (a validação do ARC-Challenge). Cada configuração rodou uma única vez, e cada imatrix foi calculada com o arquivo de calibração inteiro.
 
-| Arquivo | Perplexidade | KLD médio | KLD máximo | Mesma resposta mais provável |
-| --- | --- | --- | --- | --- |
-| `groups_merged` (Kalomaze) | 3,1394 | 0,010434 ± 0,000150 | 0,4926 | 96,16% |
-| `enhancedV2` (Dampf) | 3,1360 | 0,010482 ± 0,000150 | 0,3111 | 96,04% |
-| `enhancedV3` (Dampf) | 3,1383 | 0,010202 ± 0,000148 | 0,3575 | 96,05% |
+O KLD mede o quanto as respostas do modelo comprimido se afastam das do original. O KLD médio é a medida principal. O KLD 99% e o KLD 99,9% mostram os piores 1% e 0,1% dos tokens, e o KLD máximo, o pior token isolado. Nas tabelas, menor é melhor em todas as colunas, exceto na última.
 
-Menor é melhor nas três primeiras colunas, e maior é melhor na última. O modelo original, sem compressão, teve perplexidade 3,1145.
+#### IQ2\_XXS (compressão muito forte), modelo Excalibur-7B
 
-Na V3, o KLD médio ficou um pouco abaixo do de Kalomaze, perto da margem de erro. As versões com TurboDerp ficaram atrás nesse teste. **Com compressão muito forte (IQ2\_XXS) no modelo Excalibur-7B, o arquivo ampliado V2 se saiu melhor que o de Kalomaze, segundo Dampf**. Ele mesmo considerou a V3 pior que a V2, mas os números acima mostram um quadro misto.
+A V3 ainda não existia quando este teste foi feito.
+
+| Arquivo | Perplexidade | KLD médio | KLD 99% | KLD 99,9% | KLD máximo | Mesma resposta mais provável |
+| --- | --- | --- | --- | --- | --- | --- |
+| `groups_merged` (Kalomaze) | 6,7539 | 0,4641 ± 0,0064 | 3,873 | 7,615 | 12,060 | 77,57% |
+| `enhancedV2` (Dampf) | 6,5459 | 0,4498 ± 0,0062 | 3,696 | 7,380 | 11,063 | 78,05% |
+| `enhancedV2-TurboMini` (Dampf) | 6,5595 | 0,4418 ± 0,0061 | 3,762 | 6,942 | 11,406 | 78,06% |
+| `enhancedV2-MegaTurboDerp` (Dampf) | 6,6108 | 0,4384 ± 0,0061 | 3,661 | 6,950 | 11,516 | 78,03% |
+
+O modelo original teve perplexidade 5,5479.
+
+Nesse nível, as três variantes de Dampf superaram o arquivo de Kalomaze em todas as medidas, quase sempre com folga maior que a margem de erro. Entre elas, as diferenças foram pequenas. As duas versões com TurboDerp tiveram o menor KLD médio e o menor KLD 99,9%, mas empataram entre si. Dampf recomendou a TurboMini, por ser menor e mais rápida de processar que a MegaTurboDerp.
+
+#### Q4\_K\_S (compressão moderada), modelo Llama 3 8B base
+
+| Arquivo | Perplexidade | KLD médio | KLD 99% | KLD 99,9% | KLD máximo | Mesma resposta mais provável |
+| --- | --- | --- | --- | --- | --- | --- |
+| `groups_merged` (Kalomaze) | 3,1394 | 0,010434 ± 0,000150 | 0,073867 | 0,146927 | 0,4926 | 96,16% |
+| `enhancedV2` (Dampf) | 3,1360 | 0,010482 ± 0,000150 | 0,073819 | 0,160037 | 0,3111 | 96,04% |
+| `enhancedV2-TurboMini` (Dampf) | 3,1406 | 0,010495 ± 0,000151 | 0,074224 | 0,155217 | 0,3737 | 96,09% |
+| `enhancedV2-MegaTurboDerp` (Dampf) | 3,1415 | 0,010586 ± 0,000150 | 0,074779 | 0,154857 | 0,3458 | 96,09% |
+| `enhancedV3` (Dampf) | 3,1383 | 0,010202 ± 0,000148 | 0,072964 | 0,161255 | 0,3575 | 96,05% |
+
+O modelo original teve perplexidade 3,1145.
+
+Nesse nível, todos os arquivos ficaram muito próximos do original e uns dos outros. A V3 teve o menor KLD médio, pouco além da margem de erro em relação ao de Kalomaze, e o menor KLD 99%. Em compensação, teve o pior KLD 99,9%, praticamente empatada com a V2. O arquivo de Kalomaze teve o melhor KLD 99,9% e o pior KLD máximo. As versões com TurboDerp, que lideraram no IQ2\_XXS, ficaram um pouco atrás no KLD médio, dentro da margem de erro ou perto dela. Na resposta mais provável, todos empataram dentro da margem de erro (cerca de ± 0,17%). O KLD máximo é o valor de um único token e varia muito, então pesa pouco na comparação.
+
+Dampf considerou a V3 pior que a V2, mas os números não sustentam essa leitura. A V3 tem KLD médio e KLD 99% menores, e as duas empatam no KLD 99,9% e na resposta mais provável. A V2 só vence na perplexidade, por diferença desprezível, e no KLD máximo.
+
+#### Conclusões
+
+- Com cerca de 4 bits ou mais, a escolha entre esses arquivos faz pouca diferença.
+- Com compressão muito forte, o texto de calibração mais variado trouxe uma melhora mensurável.
+- A V3 não foi testada em IQ2\_XXS. Não se sabe se ela manteria nesse nível a vantagem das outras variantes de Dampf.
+- Os testes são poucos: dois modelos, um único texto de avaliação, modelos base em vez de instruct e nenhuma avaliação com código. Dampf pediu testes com MMLU, com Wikitext e com o Llama 3 8B Instruct, mas eles não foram feitos.
 
 ## bartowski: v3, v5 e v6
 

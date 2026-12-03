@@ -40,19 +40,49 @@ Dampf gave no link to TurboDerp's data, but the source was confirmed by content:
 
 TurboDerp's material only went into those two variants. The plain `enhancedV2` and V3 contain none of it, and the later derivatives start from V3: bartowski's v3 and v5, also free of TurboDerp material, and tristandruyen's v4\_1 and v5\_rc.
 
-### Performance: the three were similar
+### Performance: small differences
 
-The tests were run by InferenceIllusionist. In the most complete case, with Llama 3 8B base at Q4\_K\_S, the differences between Kalomaze's file, V2 and V3 were small, and each won on some measure.
+The tests were run by InferenceIllusionist with llama.cpp's perplexity tool. He compared each compressed model with the original, uncompressed one, always on the same evaluation text (the ARC-Challenge validation set). Each configuration was run only once, and each imatrix was computed from the whole calibration file.
 
-| File | Perplexity | Mean KLD | Max KLD | Same top token |
-| --- | --- | --- | --- | --- |
-| `groups_merged` (Kalomaze) | 3.1394 | 0.010434 ± 0.000150 | 0.4926 | 96.16% |
-| `enhancedV2` (Dampf) | 3.1360 | 0.010482 ± 0.000150 | 0.3111 | 96.04% |
-| `enhancedV3` (Dampf) | 3.1383 | 0.010202 ± 0.000148 | 0.3575 | 96.05% |
+KLD measures how far the compressed model's outputs drift from the original's. Mean KLD is the main measure. KLD 99% and KLD 99.9% show the worst 1% and 0.1% of tokens, and max KLD the single worst token. In the tables, lower is better in every column except the last.
 
-Lower is better in the first three columns, and higher is better in the last. The original, uncompressed model had a perplexity of 3.1145.
+#### IQ2\_XXS (very strong compression), Excalibur-7B model
 
-With V3, the mean KLD was slightly below Kalomaze's, close to the margin of error. The TurboDerp versions fell behind in this test. **With very strong compression (IQ2\_XXS) on the Excalibur-7B model, the expanded V2 file did better than Kalomaze's, according to Dampf**. He himself considered V3 worse than V2, but the numbers above show a mixed picture.
+V3 did not exist yet when this test was run.
+
+| File | Perplexity | Mean KLD | KLD 99% | KLD 99.9% | Max KLD | Same top token |
+| --- | --- | --- | --- | --- | --- | --- |
+| `groups_merged` (Kalomaze) | 6.7539 | 0.4641 ± 0.0064 | 3.873 | 7.615 | 12.060 | 77.57% |
+| `enhancedV2` (Dampf) | 6.5459 | 0.4498 ± 0.0062 | 3.696 | 7.380 | 11.063 | 78.05% |
+| `enhancedV2-TurboMini` (Dampf) | 6.5595 | 0.4418 ± 0.0061 | 3.762 | 6.942 | 11.406 | 78.06% |
+| `enhancedV2-MegaTurboDerp` (Dampf) | 6.6108 | 0.4384 ± 0.0061 | 3.661 | 6.950 | 11.516 | 78.03% |
+
+The original model had a perplexity of 5.5479.
+
+At this level, all three of Dampf's variants beat Kalomaze's file on every measure, almost always by more than the margin of error. Among them, the differences were small. The two TurboDerp versions had the lowest mean KLD and the lowest KLD 99.9%, but were tied with each other. Dampf recommended TurboMini, since it is smaller and faster to process than MegaTurboDerp.
+
+#### Q4\_K\_S (moderate compression), Llama 3 8B base model
+
+| File | Perplexity | Mean KLD | KLD 99% | KLD 99.9% | Max KLD | Same top token |
+| --- | --- | --- | --- | --- | --- | --- |
+| `groups_merged` (Kalomaze) | 3.1394 | 0.010434 ± 0.000150 | 0.073867 | 0.146927 | 0.4926 | 96.16% |
+| `enhancedV2` (Dampf) | 3.1360 | 0.010482 ± 0.000150 | 0.073819 | 0.160037 | 0.3111 | 96.04% |
+| `enhancedV2-TurboMini` (Dampf) | 3.1406 | 0.010495 ± 0.000151 | 0.074224 | 0.155217 | 0.3737 | 96.09% |
+| `enhancedV2-MegaTurboDerp` (Dampf) | 3.1415 | 0.010586 ± 0.000150 | 0.074779 | 0.154857 | 0.3458 | 96.09% |
+| `enhancedV3` (Dampf) | 3.1383 | 0.010202 ± 0.000148 | 0.072964 | 0.161255 | 0.3575 | 96.05% |
+
+The original model had a perplexity of 3.1145.
+
+At this level, all files were very close to the original and to each other. V3 had the lowest mean KLD, slightly beyond the margin of error relative to Kalomaze's, and the lowest KLD 99%. On the other hand, it had the worst KLD 99.9%, practically tied with V2. Kalomaze's file had the best KLD 99.9% and the worst max KLD. The TurboDerp versions, which led at IQ2\_XXS, fell slightly behind on mean KLD, within or close to the margin of error. On the same top token, all files tied within the margin of error (about ± 0.17%). Max KLD is the value of a single token and varies a lot, so it carries little weight in the comparison.
+
+Dampf considered V3 worse than V2, but the numbers do not support that reading. V3 has a lower mean KLD and KLD 99%, and the two tie on KLD 99.9% and on the same top token. V2 wins only on perplexity, by a negligible margin, and on max KLD.
+
+#### Conclusions
+
+- At about 4 bits or more, the choice among these files makes little difference.
+- Under very strong compression, more diverse calibration text brought a measurable improvement.
+- V3 was not tested at IQ2\_XXS. It is unknown whether it would keep, at that level, the advantage of Dampf's other variants.
+- The tests are few: two models, a single evaluation text, base models instead of instruct, and no code evaluation. Dampf asked for tests with MMLU, with Wikitext and with Llama 3 8B Instruct, but they were not run.
 
 ## bartowski: v3, v5 and v6
 
