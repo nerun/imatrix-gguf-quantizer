@@ -23,7 +23,7 @@ The script uses **prebuilt llama.cpp release binaries** (no compilation) and the
 ## Features
 
 - **One config file per model.** Repository, file names, quant list, llama.cpp build, imatrix settings, mmproj types and MTP handling are all set in `quantizer.conf`.
-- **Pinned llama.cpp build.** Downloads one specific release (default `b12503`) and never upgrades it on its own. An existing installation is reused as is.
+- **Pinned llama.cpp build.** Downloads one specific release (default `b12977`) and never upgrades it on its own. An existing installation is reused as is.
 - **imatrix pipeline.** Converts the model to BF16, makes a Q8_0 copy, computes the importance matrix from a calibration text, then quantizes every type in the list from the BF16 using that matrix.
 - **Vision projector.** Optionally converts the mmproj in any number of types (for example `f16` and `q8_0`).
 - **MTP head.** Optionally downloads a ready-made MTP head GGUF, or builds a donor GGUF with the MTP block from the checkpoint, taking the MTP tensors from a base model when the checkpoint lacks them. The result is verified to actually contain MTP tensors.
@@ -126,7 +126,7 @@ Two environment variables are also read:
 
 | Variable | Default | Description |
 |---|---|---|
-| `LLAMA_BUILD` | `b12503` | Release tag to download. Must look like `bNNNNN`. |
+| `LLAMA_BUILD` | `b12977` | Release tag to download. Must look like `bNNNNN`. |
 | `MIN_LLAMA_BUILD` | *(empty)* | Oldest llama.cpp build that can load the output. Used only in the model card note ("These files need llama.cpp ... or newer"); nothing is downloaded or run with it. Empty means the same as `LLAMA_BUILD`. Must look like `bNNNNN` and cannot be newer than `LLAMA_BUILD`. |
 | `LLAMA_ASSET` | `ubuntu-vulkan-x64` | Release package variant, as it appears in the asset name `llama-<build>-bin-<asset>.tar.gz` (for example `ubuntu-x64`). |
 | `TOOLS_DIR` | `$WORK` | Where `llama-bin/`, `llama.cpp/`, `venv/` and the helper script live. Point several model folders at one directory to share them. |

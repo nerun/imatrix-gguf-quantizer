@@ -31,7 +31,7 @@ REPO="owner/model-name"
 NAME="model-name"
 
 # ---- llama.cpp (prebuilt release, never upgraded automatically)
-LLAMA_BUILD="b12503"
+LLAMA_BUILD="b12977"
 # Oldest llama.cpp build that can load the output. Used only in the model card note;
 # nothing is downloaded or run with it. Empty means the same as LLAMA_BUILD.
 MIN_LLAMA_BUILD=""
@@ -93,7 +93,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --config)        [ $# -ge 2 ] || die "--config needs a file"; CONF="$2"; shift 2 ;;
     --config=*)      CONF="${1#*=}"; shift ;;
-    --llama-build)   [ $# -ge 2 ] || die "--llama-build needs a value (e.g. b12503)"
+    --llama-build)   [ $# -ge 2 ] || die "--llama-build needs a value (e.g. b12977)"
                      CLI_LLAMA_BUILD="$2"; shift 2 ;;
     --llama-build=*) CLI_LLAMA_BUILD="${1#*=}"; shift ;;
     --init)          [ -e "$CONF" ] && die "$CONF already exists"
@@ -107,7 +107,7 @@ done
 # ---------------------------------------------------------------- defaults, then config
 REPO=""
 NAME=""
-LLAMA_BUILD="b12503"
+LLAMA_BUILD="b12977"
 MIN_LLAMA_BUILD=""
 LLAMA_ASSET="ubuntu-vulkan-x64"
 TOOLS_DIR="$WORK"
@@ -152,7 +152,7 @@ REPO="$(hf_repo "$REPO")"
 # ---------------------------------------------------------------- validation
 is_repo "$REPO" || die "REPO must be owner/name or a huggingface.co URL (got '$REPO')"
 [ -n "$NAME" ] || die "NAME is not set in $CONF"
-[[ $LLAMA_BUILD =~ ^b[0-9]+$ ]] || die "LLAMA_BUILD must look like b12503 (got '$LLAMA_BUILD')"
+[[ $LLAMA_BUILD =~ ^b[0-9]+$ ]] || die "LLAMA_BUILD must look like b12977 (got '$LLAMA_BUILD')"
 MIN_LLAMA_BUILD="${MIN_LLAMA_BUILD:-$LLAMA_BUILD}"
 [[ $MIN_LLAMA_BUILD =~ ^b[0-9]+$ ]] || die "MIN_LLAMA_BUILD must look like b12343 (got '$MIN_LLAMA_BUILD')"
 [ "${MIN_LLAMA_BUILD#b}" -le "${LLAMA_BUILD#b}" ] || die "MIN_LLAMA_BUILD ($MIN_LLAMA_BUILD) cannot be newer than LLAMA_BUILD ($LLAMA_BUILD)"
