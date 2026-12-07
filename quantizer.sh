@@ -417,14 +417,19 @@ stage_card() {
     args+=(--original "$MODEL_DIR/README.md")
   fi
   for t in "${CARD_TAGS[@]}"; do args+=(--tag "$t"); done
-  for q in "${QUANTS[@]}"; do args+=(--llm "$OUT/$NAME.$QUANT_TAG-$q.gguf=$QUANT_TAG-$q"); done
-  # The plain copy used to compute the imatrix is a valid quant too (made without --imatrix)
-  args+=(--llm "$OUT/$NAME-$IMATRIX_SRC_TYPE.gguf=${IMATRIX_SRC_TYPE^^} (no imatrix)")
-  args+=(--extra "$OUT/$NAME-bf16.gguf=BF16" --extra "$IMATRIX=imatrix")
-  for t in "${MMPROJ_TYPES[@]}"; do args+=(--mmproj "$OUT/mmproj-$NAME-$t.gguf=$t"); done
-  for f in "$OUT"/mtp-head/*.gguf "$OUT/$NAME-MTP-donor-$MTP_DONOR_TYPE.gguf"; do
-    if [ -f "$f" ]; then args+=(--mtp "$f"); fi
-  done
+  # The card lists the .gguf files actually present in $OUT (renamed or hand-made ones too)
+  args+=(--dir "$OUT")
+  # Inherited license: ship the original LICENSE file(s) next to the quants (never overwrite)
+  if [ -z "$CARD_LICENSE" ]; then
+    for f in "$MODEL_DIR"/[Ll][Ii][Cc][Ee][Nn][CcSs][Ee]*; do
+      [ -f "$f" ] || continue
+      if [ -e "$OUT/${f##*/}" ]; then
+        echo "keep existing ${f##*/}"
+      else
+        cp -- "$f" "$OUT/" && echo "copied ${f##*/} from the original repository"
+      fi
+    done
+  fi
   "$PY" -I "$TOOLS" card "${args[@]}"
 }
 
@@ -498,6 +503,7 @@ def card(argv):
     import argparse
     import os
     import re
+    from urllib.parse import quote
 
     ap = argparse.ArgumentParser(prog="card")
     for opt in ("out", "name", "repo"):
@@ -507,22 +513,51 @@ def card(argv):
         ap.add_argument(f"--{opt}", default="")
     ap.add_argument("--imatrix-type", default="q8_0")
     ap.add_argument("--main-has-mtp", default="no")
-    for opt in ("tag", "llm", "extra", "mmproj", "mtp"):
-        ap.add_argument(f"--{opt}", action="append", default=[])
+    ap.add_argument("--dir", required=True)
+    ap.add_argument("--tag", action="append", default=[])
     a = ap.parse_args(argv)
-    missing = []
 
-    def rows(items, labeled=True):
-        found = []
-        for item in items:
-            path, label = (item.rpartition("=")[0], item.rpartition("=")[2]) if labeled else (item, "")
-            if labeled and not path:
-                path, label = label, ""
-            if os.path.isfile(path):
-                found.append((os.path.basename(path), label, os.path.getsize(path)))
+    def calib_link(url):
+        """Markdown link for the calibration text; a raw gist URL points to the gist page."""
+        m = re.match(r"https://gist\.githubusercontent\.com/([^/]+)/([0-9a-f]+)/raw/(?:[0-9a-f]+/)?([^/?#]+)", url)
+        if m:
+            user, gid, fname = m.groups()
+            return f"[{user}'s {fname.rsplit('.', 1)[0]}](https://gist.github.com/{user}/{gid})"
+        fname = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or url
+        return f"[{fname}]({url})"
+
+    def label_of(stem):
+        """File name minus model name, separators and extension: 'i1-Q4_K_M', 'BF16'."""
+        stem = re.sub(r"\.gguf$", "", stem, flags=re.I)
+        if stem.lower().startswith(a.name.lower()):
+            stem = stem[len(a.name):]
+        return stem.lstrip(".-_") or stem
+
+    # Sort every .gguf in the output folder (and mtp-head/) into the card sections.
+    # Hidden files (.part-* temporaries) are ignored.
+    llm, extra, mmproj, mtp = [], [], [], []
+    tag = f"{a.quant_tag}-".lower() if a.quant_tag else ""
+    for d in (a.dir, os.path.join(a.dir, "mtp-head")):
+        if not os.path.isdir(d):
+            continue
+        for fname in sorted(os.listdir(d)):
+            path = os.path.join(d, fname)
+            low = fname.lower()
+            if not low.endswith(".gguf") or fname.startswith(".") or not os.path.isfile(path):
+                continue
+            size = os.path.getsize(path)
+            if d != a.dir or "-mtp-donor-" in low:
+                mtp.append((fname, "", size))
+            elif low.startswith("mmproj-"):
+                mmproj.append((fname, label_of(fname[len("mmproj-"):]), size))
+            elif low.endswith(".imatrix.gguf"):
+                extra.append((fname, "imatrix", size))
             else:
-                missing.append(os.path.basename(path))
-        return found
+                lb = label_of(fname)
+                # Unquantized files need no note; other files without the quant tag had no imatrix
+                if tag and tag not in lb.lower() and not re.search(r"(^|[-_.])(b?f16|f32)$", lb, re.I):
+                    lb += " (no imatrix)"
+                llm.append((fname, lb, size))
 
     def table(rs, label_head=None):
         if not rs:
@@ -536,10 +571,8 @@ def card(argv):
         return "\n".join(lines) + "\n"
 
     by_size = lambda r: (r[2], r[0])
-    llm = sorted(rows(a.llm), key=by_size)
-    extra = rows(a.extra)
-    mmproj = sorted(rows(a.mmproj), key=by_size)
-    mtp = rows(a.mtp, labeled=False)
+    llm.sort(key=by_size)
+    mmproj.sort(key=by_size)
 
     # Original model card: reused for the license and appended at the end
     orig_fm, orig_body = "", ""
@@ -551,6 +584,14 @@ def card(argv):
         m = re.search(r"^license:\s*(.+?)\s*$", orig_fm, re.M)
         if m:
             lic = m.group(1).strip("'\"")
+
+    # License file shipped with the quants (copied by the card stage): link to it, relative
+    # to the repository root, where the Hugging Face card lives
+    lic_file = ""
+    if os.path.isdir(a.dir):
+        lic_file = next((f for f in sorted(os.listdir(a.dir))
+                         if re.match(r"licen[cs]e", f, re.I) and os.path.isfile(os.path.join(a.dir, f))), "")
+    lic_text = f"[{lic}]({quote(lic_file)})" if lic_file else lic
 
     tags = []
     for t in ["gguf", "imatrix", "llama.cpp"] + a.tag:
@@ -568,7 +609,7 @@ def card(argv):
     steps = [
         f"Converted to BF16 with `convert_hf_to_gguf.py` (llama.cpp {a.llama_build}).",
         f"Computed the importance matrix with `llama-imatrix` on a {a.imatrix_type.upper()} copy of the model"
-        + (f", using the calibration text at <{a.calib_url}>." if a.calib_url else "."),
+        + (f", using {calib_link(a.calib_url)}." if a.calib_url else "."),
         "Made every quant from the BF16 file with `llama-quantize --imatrix`.",
     ]
     how = "\n## How it was made\n\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1)) + "\n"
@@ -599,7 +640,7 @@ def card(argv):
         "HOW_MADE": how,
         "LICENSE_SECTION": (
             f"\n## License\n\nThese files are derived from [{a.repo}](https://huggingface.co/{a.repo}) "
-            f"and keep its license: {lic}.\n") if lic else "",
+            f"and keep its license: {lic_text}.\n") if lic else "",
     }
     orig_card = ("\n## Original model card\n\nThe model card of the original repository is "
                  "reproduced below for reference.\n\n---\n\n" + orig_body.rstrip() + "\n"
@@ -630,8 +671,8 @@ def card(argv):
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(out)
     os.replace(tmp, target)
-    if missing:
-        print(f"note: {len(missing)} listed file(s) not found, left out: {', '.join(missing)}", file=sys.stderr)
+    if not llm:
+        print(f"note: no model .gguf files found in {a.dir}", file=sys.stderr)
     print(f"wrote {target}")
 
 
