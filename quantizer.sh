@@ -313,7 +313,8 @@ stage_convert() {
   log "Converting text model to BF16 GGUF"
   local extra=() help
   help="$("$PY" "$CONVERT" --help)"
-  [ "$MAIN_NO_MTP" = yes ] && [[ $help == *--no-mtp* ]] && extra+=(--no-mtp)
+  # Only ask to drop MTP when the checkpoint has it: some architectures reject the flag
+  [ "$MAIN_NO_MTP" = yes ] && [[ $help == *--no-mtp* ]] && has_mtp "$MODEL_DIR" && extra+=(--no-mtp)
   build "$OUT/$NAME-bf16.gguf" "$PY" "$CONVERT" "$MODEL_DIR" \
       --outtype bf16 --outfile @OUT@ "${extra[@]}"
   log "Creating $IMATRIX_SRC_TYPE copy for imatrix computation"
