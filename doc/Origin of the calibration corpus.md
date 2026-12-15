@@ -1,6 +1,6 @@
 # Origin of the calibration corpus of Nerun's Imatrix GGUF Quantizer
 
-Dec 1, 2026  
+Dec 1, 2026 (updated Dec 15, 2026)  
 By Daniel Dias Rodrigues (a.k.a. "Nerun")  
 Assisted-by: Claude Opus 5.5
 
@@ -9,6 +9,8 @@ Assisted-by: Claude Opus 5.5
 Nerun's Imatrix GGUF Quantizer uses `calibration_datav3.txt`, published by bartowski, by default. This file is, byte for byte (same hash), Dampf's `groups_merged-enhancedV3.txt` (user Dampfinchen on GitHub and Hugging Face), which expanded Kalomaze's `groups_merged.txt`.
 
 Both files were shared in 2024 in [llama.cpp discussion #5263](https://github.com/ggml-org/llama.cpp/discussions/5263), about imatrix. Derivatives followed: tristandruyen's `calibration_data_v5_rc.txt` and bartowski's `calibration_datav5.txt`, which adds text from eaddario's dataset.
+
+In December 2026, six of these files were compared by KL-divergence on Qwen3.5-4B (see [Own tests](#own-tests)). None of them consistently beat v3, which remains the default.
 
 ## Kalomaze: the starting point
 
@@ -42,7 +44,7 @@ TurboDerp's material only went into those two variants. The plain `enhancedV2` a
 
 ### Performance: small differences
 
-The tests were run by InferenceIllusionist with llama.cpp's perplexity tool. He compared each compressed model with the original, uncompressed one, always on the same evaluation text (the ARC-Challenge validation set). Each configuration was run only once, and each imatrix was computed from the whole calibration file.
+The tests were run by InferenceIllusionist with llama.cpp's perplexity tool. He compared each compressed model with the original, uncompressed one, always on the same evaluation text (the ARC-Challenge validation set). Each configuration was run only once, and each imatrix was computed from the whole calibration file. As the evaluation text, he used the binary file `arc-challenge-validation.bin`, read as running text (option `-bf`). The [own tests](#own-tests) show that this way of measuring distorts the results.
 
 KLD measures how far the compressed model's outputs drift from the original's. Mean KLD is the main measure. KLD 99% and KLD 99.9% show the worst 1% and 0.1% of tokens, and max KLD the single worst token. In the tables, lower is better in every column except the last.
 
@@ -81,8 +83,8 @@ Dampf considered V3 worse than V2, but the numbers do not support that reading. 
 
 - At about 4 bits or more, the choice among these files makes little difference.
 - Under very strong compression, more diverse calibration text brought a measurable improvement.
-- V3 was not tested at IQ2\_XXS. It is unknown whether it would keep, at that level, the advantage of Dampf's other variants.
-- The tests are few: two models, a single evaluation text, base models instead of instruct, and no code evaluation. Dampf asked for tests with MMLU, with Wikitext and with Llama 3 8B Instruct, but they were not run.
+- V3 was not tested at IQ2\_XXS in that discussion. The [own tests](#own-tests) cover that level.
+- The tests are few: two models, a single evaluation text, base models instead of instruct, and no code evaluation. Dampf asked for tests with MMLU, with Wikitext and with Llama 3 8B Instruct, but they were not run. The own tests include MMLU and Wikitext.
 
 ## bartowski: v3, v5 and v6
 
@@ -99,13 +101,96 @@ In August 2026, bartowski switched to the v6 recipe. It combines 54 prose excerp
 
 ## tristandruyen: v4\_1 and v5\_rc
 
-tristandruyen's [`calibration_data_v5_rc.txt`](https://gist.github.com/tristandruyen/9e207a95c7d75ddf37525d353e00659c) starts from bartowski's v3. v4 added Wikitext sentences in several languages, and v5\_rc added code examples. The goal was better coverage of sparse MoE models.
+tristandruyen's [`calibration_data_v5_rc.txt`](https://gist.github.com/tristandruyen/9e207a95c7d75ddf37525d353e00659c) starts from bartowski's v3, which appears whole and unchanged at the end of both of his files. `calibration_datav4_1.txt` adds, before v3, 42 Wikipedia excerpts in about 22 languages, none in English (10,065 characters, 3.5% of the file). They are taken from current articles, without Wikitext formatting. v5\_rc keeps those excerpts and adds another 124k characters, with code and more multilingual text. The goal was better coverage of sparse MoE models.
 
 Despite the name, it is not bartowski's v5: it has about 409k characters, versus 1.65 million.
 
 - In August 2024, user celunah asked in discussion #5263 whether anyone had tested it. There was no reply there.
 - In the gist comments, ubergarm compared the two on DeepSeek-V3-0324. The difference was within the margin of error, and the author agreed.
 - [Unsloth](https://unsloth.ai/docs/basics/dynamic-3.0-ggufs#calibration-dataset-overfitting) cites bartowski's v3 and v5\_rc in its comparison tests. For the GGUFs it publishes, it says it uses its own dataset.
+
+## Own tests
+
+In December 2026, six files were compared by KL-divergence on Qwen3.5-4B. The full results are in two reports, [KLD Report (JSON)](KLD%20Report%20%28JSON%29.md) and [KLD Report (BIN)](KLD%20Report%20%28BIN%29.md). Each report explains how to read the tables and the tie criterion.
+
+### How they were run
+
+- The imatrix was computed with `llama-imatrix` on a Q8\_0 copy of the model, with the whole calibration file and all layers on the GPU (`-ngl all`). In a first attempt, with some layers on the CPU, those layers were left out of the imatrix. Because of that, every imatrix was checked: all have the 248 entries expected for this model.
+- The quants IQ1\_S, IQ2\_XXS, IQ3\_S and Q4\_K\_M were made from the BF16 file with `llama-quantize --imatrix`.
+- KLD was measured with `llama-perplexity`, over 64 chunks of 512 tokens, on three texts from the validation dataset [ikawrakow/validation-datasets-for-llama.cpp](https://huggingface.co/datasets/ikawrakow/validation-datasets-for-llama.cpp): the ARC-Challenge validation set, the MMLU validation set and `wiki.test.raw` (the WikiText-2 test set).
+- Each configuration was run only once.
+
+The reports use short names for the files:
+
+| Name in the reports | File |
+| --- | --- |
+| Dampf_v2 | `groups_merged-enhancedV2.txt` |
+| Dampf_v2tm | `groups_merged-enhancedV2-TurboMini.txt` |
+| Dampf_v3 | `groups_merged-enhancedV3.txt` = `calibration_datav3.txt` |
+| Bart_v5 | `calibration_datav5.txt` |
+| Trist_v4 | `calibration_datav4_1.txt` |
+| Trist_v5 | `calibration_data_v5_rc.txt` |
+
+### The two reports
+
+The reports differ only in the form of ARC-Challenge and MMLU. The wiki text is the same in both.
+
+| Report | ARC-Challenge and MMLU | Reference logits |
+| --- | --- | --- |
+| [KLD Report (JSON)](KLD%20Report%20%28JSON%29.md) | the `.bin` files converted to JSON with the dataset's own `convert` program, passed with `-f` | Q8\_0 |
+| [KLD Report (BIN)](KLD%20Report%20%28BIN%29.md) | the original `.bin` files, passed with `-bf` | BF16 |
+
+In both cases, `llama-perplexity` reads the whole file as running text. This is not the ARC or MMLU multiple-choice evaluation, which uses `--multiple-choice` and measures accuracy. What is measured is KLD over the file's content: questions and answers, plus the JSON syntax or the bytes of the binary format.
+
+### Why the results changed
+
+On wiki, the two reports gave practically the same numbers (at IQ2\_XXS for `calibration_datav4_1.txt`, 0.609853 versus 0.609750). Switching the reference logits from Q8\_0 to BF16 made no practical difference.
+
+On ARC-Challenge and MMLU, the ranking flipped. `calibration_datav5.txt`, the worst at IQ2\_XXS in JSON, became the best in BIN, well ahead of all the others. The questions are the same; only what surrounds them changes. `arc-challenge-validation.bin` starts with a table of offsets in binary: 12% of the file's bytes are null and 13.6% are not text. Read as text, these bytes become meaningless tokens that the model has to predict.
+
+The gap between the best and the worst file, in mean KLD, shows the effect (JSON / BIN):
+
+| Quant | ARC-Challenge | MMLU | wiki |
+| --- | --- | --- | --- |
+| IQ1\_S | 14.1% / 14.4% | 10.4% / 10.7% | 2.4% / 2.4% |
+| IQ2\_XXS | 7.3% / 13.1% | 5.6% / 10.1% | 5.9% / 5.9% |
+| IQ3\_S | 2.6% / 15.1% | 2.5% / 12.5% | 5.0% / 4.9% |
+| Q4\_K\_M | 4.1% / 6.0% | 5.2% / 5.0% | 2.1% / 1.9% |
+
+With the binary, the gap between files doubles at IQ2\_XXS and goes from about 2.5% to 12–15% at IQ3\_S. The BIN report mostly measures how each quant copes with those bytes, and it was not used for the decision. InferenceIllusionist's tests in discussion #5263 used the same `.bin` as text and carry the same caveat.
+
+None of the six files contains the evaluation text. No 60-character excerpt of the files was found in `wiki.test.raw` (undoing the Wikitext formatting), none of the 1,266 MMLU questions tested and none of the 365 ARC-Challenge question excerpts.
+
+### Results (JSON and wiki)
+
+- **IQ1\_S:** the model is unusable with any file. Mean KLD ranges from 1.37 to 1.88, and the most likely token matches the original's in only 43% to 61% of tokens. Differences between files at this level have little practical value.
+- **IQ3\_S and Q4\_K\_M:** all files tie with the best, except `calibration_datav5.txt` at IQ3\_S on wiki.
+- **IQ2\_XXS:** the only level where the files separate and the model is still usable.
+
+Verdict of each file at IQ2\_XXS. A tie means that the gap to the best is not larger than the sum of both error margins.
+
+| File | ARC-Challenge (JSON) | MMLU (JSON) | wiki |
+| --- | --- | --- | --- |
+| `enhancedV2` | best | best | tie |
+| `enhancedV2-TurboMini` | tie | tie | worse |
+| `enhancedV3` = `calibration_datav3.txt` | worse | tie | tie |
+| `calibration_datav5.txt` | worse | worse | worse |
+| `calibration_datav4_1.txt` | worse | tie | best |
+| `calibration_data_v5_rc.txt` | worse | worse | worse |
+
+`enhancedV2` is the only one that does not fall behind on any test. V3 ties on MMLU and wiki and falls behind only on ARC-Challenge, by 3.2% in mean KLD, just beyond the margin. At this level, the tests give V2 a small edge, as Dampf had suggested. At the other levels, the two tie.
+
+`calibration_datav4_1.txt` differs from V3 only in the 3.5% of multilingual excerpts, and even so their IQ1\_S results differ by up to about 4%, sometimes in favor of one, sometimes of the other. Small changes in the text already move the very low quants as much as switching files.
+
+### Decision
+
+The default remains `calibration_datav3.txt` (= `enhancedV3`). `enhancedV2` had the most consistent result at IQ2\_XXS, but the edge is small, and keeping v3 avoids changing the quantizer and the model cards already published. v3 also has a stable link in bartowski's gist.
+
+### Limits
+
+- A single 4B model, and one run per configuration.
+- English-only evaluation texts, with no chat and no code.
+- ARC-Challenge and MMLU measured as text, not as a multiple-choice task.
 
 ## Verification
 
@@ -118,6 +203,8 @@ The files were downloaded from the original sources and compared by SHA-256 and 
 | `groups_merged-enhancedV3.txt` (Dampf) = `calibration_datav3.txt` (bartowski) | 279,515 | `200e109bcd2b599fabcceaada7f52bbd1e7c8f9ae030b8dc59c011de039a8026` |
 | `calibration_datav5.txt` (bartowski) | 1,715,463 | `bd925aea03bec5ddb103d81d72bf033d51f3f9354bacdca06ae8ec222148035b` |
 | `combined_all_small.parquet` (eaddario, commit `d949207`) | 2,048,280 | `18d7bbadd66e00bfd9c80991972d8105ada83a67bddeffec38eaf893809492e2` |
+| `calibration_datav4_1.txt` (tristandruyen) | 296,502 | `9a1f9031fde80b6adaf6bee952b01028bc9d9834da0d3b10d456a792ce252cfe` |
+| `calibration_data_v5_rc.txt` (tristandruyen) | 437,065 | `2a0118c633250aad448cfc2d103e10a731af6974dab1738ca19261fce3587b80` |
 
 How much of each file's text appears in the other, in both directions:
 
@@ -129,14 +216,17 @@ How much of each file's text appears in the other, in both directions:
 | `enhancedV3` | `datav5` | 100% (exact beginning) | 16.7% |
 | new part of `datav5` | `combined_all_small` (`d949207`) | 99.7% | about 31% |
 | `v6_prose.txt` | `datav5` | 100% | 26.6% |
+| `enhancedV3` | `v4_1` | 100% (exact end) | 96.5% |
+| `enhancedV3` | `v5_rc` | 100% (exact end) | 67.2% |
+| `v4_1` | `v5_rc` | 100% | 69.1% |
 
-**Method**: identical runs of 100 consecutive characters, ignoring spaces and line breaks. There are two exceptions. The `enhancedV3` and `datav5` row compares the exact text. The `combined_all_small` row compares whole lines of 20 characters or more; with 100-character runs, 96.1% of the new part is found. The new part of `datav5` is everything after v3: 1,373,396 characters.
+**Method**: identical runs of 100 consecutive characters, ignoring spaces and line breaks. There are two exceptions. The rows pairing `enhancedV3` with `datav5`, `v4_1` and `v5_rc` compare the exact text. The `combined_all_small` row compares whole lines of 20 characters or more; with 100-character runs, 96.1% of the new part is found. The new part of `datav5` is everything after v3: 1,373,396 characters.
 
 ## Notes
 
 - **Content:** bartowski's v3, and therefore bartowski's v5, includes an openly racist blog post and a racial slur in a Moby-Dick excerpt. The corpus only guides quantization and does not train the model, but the effect of these excerpts was not measured.
 - **License:** none of the files carries a license for the whole corpus, and the sources of Dampf's additions were not listed. The eaddario dataset page states an MIT license.
-- **Performance:** public tests are few. They do not show that any of these versions is clearly better than the others.
+- **Performance:** public tests are few. They do not show that any of these versions is clearly better than the others. The [own tests](#own-tests) reached the same conclusion: the differences are only large at IQ1\_S, which is unusable with any file.
 
 ## Sources
 
@@ -148,3 +238,6 @@ How much of each file's text appears in the other, in both directions:
 - [bartowski's article on v6](https://huggingface.co/blog/bartowski/imatrix-dataset)
 - [bartowski's v6 gist (v6_conversations.json / v6_prose.txt)](https://gist.github.com/bartowski1182/e26453c0404e24eb317543ec5360f87a)
 - [Unsloth documentation](https://unsloth.ai/docs/basics/dynamic-3.0-ggufs#calibration-dataset-overfitting)
+- [ikawrakow/validation-datasets-for-llama.cpp](https://huggingface.co/datasets/ikawrakow/validation-datasets-for-llama.cpp)
+- [KLD Report (JSON)](KLD%20Report%20%28JSON%29.md)
+- [KLD Report (BIN)](KLD%20Report%20%28BIN%29.md)
