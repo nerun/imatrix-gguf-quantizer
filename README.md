@@ -23,7 +23,7 @@ The script uses **prebuilt llama.cpp release binaries** (no compilation) and the
 ## Features
 
 - **One config file per model.** Repository, file names, quant list, llama.cpp build, imatrix settings, mmproj types and MTP handling are all set in `quantizer.conf`.
-- **Pinned llama.cpp build.** Downloads one specific release (default `b12977`) and never upgrades it on its own. An existing installation is reused as is.
+- **Pinned llama.cpp build.** Downloads one specific release (default `b13219`) and never upgrades it on its own. An existing installation is reused as is.
 - **imatrix pipeline.** Converts the model to BF16, makes a Q8_0 copy, computes the importance matrix from a calibration text, then quantizes every type in the list from the BF16 using that matrix.
 - **Vision projector.** Optionally converts the mmproj in any number of types (for example `f16` and `q8_0`).
 - **MTP head.** Optionally downloads a ready-made MTP head GGUF, or builds a donor GGUF with the MTP block from the checkpoint, taking the MTP tensors from a base model when the checkpoint lacks them. The result is verified to actually contain MTP tensors.
@@ -146,7 +146,7 @@ Two environment variables are also read:
 | `QUANTS` | `(Q4_K_M)` in the script, full list in the template | Quant types passed to `llama-quantize`, in order. |
 | `QUANT_TAG` | `i1` | Tag in the file name: `<NAME>.<QUANT_TAG>-<type>.gguf`. |
 
-The template lists 24 types from `IQ1_S` to `Q6_K`. Very low-bit types (`IQ1_*`, `IQ2_*`) require an imatrix, which this pipeline always provides.
+The template lists 22 types from `IQ2_XXS` to `Q6_K`. Very low-bit types (`IQ2_*`, `Q2_*`) require an imatrix, which this pipeline always provides.
 
 ### Vision projector
 
@@ -220,7 +220,7 @@ Some models (for example the Qwen3.5 family) ship an MTP block that llama.cpp ca
 │   ├── <NAME>-bf16.gguf
 │   ├── <NAME>-q8_0.gguf                    # imatrix source
 │   ├── <NAME>.imatrix.gguf
-│   ├── <NAME>.i1-IQ1_S.gguf ... <NAME>.i1-Q6_K.gguf
+│   ├── <NAME>.i1-IQ2_XXS.gguf ... <NAME>.i1-Q6_K.gguf
 │   ├── mmproj-<NAME>-f16.gguf
 │   ├── mmproj-<NAME>-q8_0.gguf
 │   ├── README.md                           # model card (card stage)
