@@ -1,26 +1,29 @@
-# quantizer.conf -- Qwen3.8-9B-Distill
-# Sourced as bash by quantizer.sh (arrays use ( ... ) syntax).
+# quantizer.conf -- sourced as bash by quantizer.sh (arrays use ( ... ) syntax).
 
 # ---- model
+# Hugging Face repo id or URL (https://huggingface.co/owner/name also accepted).
 REPO="https://huggingface.co/empero-ai/Qwen3.8-9B-Distill"
+# Base name of every output file: $NAME-bf16.gguf, $NAME.i1-Q4_K_M.gguf, ...
 NAME="Qwen3.8-9B-Distill"
 
-# ---- llama.cpp
-LLAMA_BUILD="b12977"
-# Oldest build that can load the output (card note only). Empty means LLAMA_BUILD.
-MIN_LLAMA_BUILD="b12343"
-LLAMA_ASSET="ubuntu-vulkan-x64"
+# ---- llama.cpp (prebuilt release, never upgraded automatically)
+LLAMA_BUILD="b13219"
+# Oldest llama.cpp build that can load the output. Used only in the model card note;
+# nothing is downloaded or run with it. Empty means the same as LLAMA_BUILD.
+MIN_LLAMA_BUILD="12977"
+LLAMA_ASSET="ubuntu-vulkan-x64"   # e.g. ubuntu-x64 for CPU only
+# Where llama.cpp, the converter and the Python venv live. Point several model
+# folders at the same directory to share one installation.
 TOOLS_DIR="$WORK"
 
 # ---- imatrix
-IMATRIX_SRC_TYPE="q8_0"
-IMATRIX_NGL=26                    # RX 6600M, 8 GB: Q8_0 does not fit entirely
+IMATRIX_SRC_TYPE="q8_0"           # model used to compute the imatrix
+IMATRIX_NGL=26                    # GPU layers for llama-imatrix; lower it if VRAM runs out
 CALIB_URL="https://gist.githubusercontent.com/bartowski1182/eb213dccb3571f863da82e99418f81e8/raw/calibration_datav3.txt"
 
-# ---- quants
+# ---- quants (file name: $NAME.$QUANT_TAG-<type>.gguf)
 QUANT_TAG="i1"
 QUANTS=(
-    IQ1_S IQ1_M
     IQ2_XXS IQ2_XS IQ2_S IQ2_M Q2_K_S Q2_K
     IQ3_XXS IQ3_XS IQ3_S Q3_K_S IQ3_M Q3_K_M Q3_K_L
     IQ4_XS Q4_K_S IQ4_NL Q4_0 Q4_1 Q4_K_M
@@ -28,11 +31,18 @@ QUANTS=(
     Q6_K
 )
 
-# ---- vision projector
-MMPROJ_TYPES=(f16 q8_0)
+# ---- vision projector; empty list = model has no vision, skip
+MMPROJ_TYPES=(f16 q8_0)           # e.g. (f16 q8_0)
 
-# ---- MTP head: download the ready-made one
+# ---- MTP head
+# none     : do nothing
+# download : fetch a ready head GGUF (MTP_HEAD_FILES)
+# build    : convert a donor GGUF (full model + MTP block) from the checkpoint;
+#            if the checkpoint has no mtp.* tensors they are taken from MTP_BASE_REPO
 MTP_MODE="download"
+# Entries are file names inside MTP_HEAD_REPO, or full Hugging Face file URLs
+# (https://huggingface.co/owner/repo/blob/main/file.gguf), in which case
+# MTP_HEAD_REPO is not needed.
 MTP_HEAD_REPO="srmiles/Qwen3.8-9B-Distill-MTP-GGUF"
 MTP_HEAD_FILES=(
     mtp-Qwen3.8-9B-Distill-head-BF16.gguf
@@ -40,12 +50,13 @@ MTP_HEAD_FILES=(
 )
 MTP_BASE_REPO="Qwen/Qwen3.5-9B"   # only used by MTP_MODE=build
 MTP_DONOR_TYPE="q8_0"
+# Keep the MTP block out of the main BF16/quants (needed for imatrix; graft it later).
 MAIN_NO_MTP="yes"
 
-# ---- model card (generated into gguf/README.md by the "card" stage)
-CARD="yes"
-CARD_LICENSE=""                   # empty = taken from the original model card (apache-2.0)
-CARD_TAGS=(qwen3.5 vision)
-CARD_INCLUDE_ORIGINAL="yes"
-CARD_SCRIPT_URL="https://github.com/nerun/imatrix-gguf-quantizer"
-CARD_TEMPLATE=""
+# ---- model card: the "card" stage writes gguf/README.md for the Hugging Face repo
+CARD="yes"                        # yes or no
+CARD_LICENSE=""                   # empty = take "license:" from the original model card
+CARD_TAGS=(qwen3.5 vision)        # extra front-matter tags, e.g. (qwen3.5 code vision)
+CARD_INCLUDE_ORIGINAL="yes"       # append the original model card at the end
+CARD_SCRIPT_URL="https://github.com/nerun/imatrix-gguf-quantizer"   # shown in the card; empty = not mentioned
+CARD_TEMPLATE=""                  # custom markdown template; empty = built-in (see README)

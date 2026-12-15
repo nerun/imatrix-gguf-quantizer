@@ -31,10 +31,10 @@ REPO="owner/model-name"
 NAME="model-name"
 
 # ---- llama.cpp (prebuilt release, never upgraded automatically)
-LLAMA_BUILD="b12977"
+LLAMA_BUILD="b13219"
 # Oldest llama.cpp build that can load the output. Used only in the model card note;
 # nothing is downloaded or run with it. Empty means the same as LLAMA_BUILD.
-MIN_LLAMA_BUILD=""
+MIN_LLAMA_BUILD="12977"
 LLAMA_ASSET="ubuntu-vulkan-x64"   # e.g. ubuntu-x64 for CPU only
 # Where llama.cpp, the converter and the Python venv live. Point several model
 # folders at the same directory to share one installation.
@@ -48,7 +48,6 @@ CALIB_URL="https://gist.githubusercontent.com/bartowski1182/eb213dccb3571f863da8
 # ---- quants (file name: $NAME.$QUANT_TAG-<type>.gguf)
 QUANT_TAG="i1"
 QUANTS=(
-    IQ1_S IQ1_M
     IQ2_XXS IQ2_XS IQ2_S IQ2_M Q2_K_S Q2_K
     IQ3_XXS IQ3_XS IQ3_S Q3_K_S IQ3_M Q3_K_M Q3_K_L
     IQ4_XS Q4_K_S IQ4_NL Q4_0 Q4_1 Q4_K_M
@@ -70,7 +69,7 @@ MTP_MODE="none"
 # MTP_HEAD_REPO is not needed.
 MTP_HEAD_REPO=""
 MTP_HEAD_FILES=()
-MTP_BASE_REPO=""
+MTP_BASE_REPO=""                  # only used by MTP_MODE=build
 MTP_DONOR_TYPE="q8_0"
 # Keep the MTP block out of the main BF16/quants (needed for imatrix; graft it later).
 MAIN_NO_MTP="yes"
