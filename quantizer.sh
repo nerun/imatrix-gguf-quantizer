@@ -31,7 +31,7 @@ REPO="owner/model-name"
 NAME="model-name"
 
 # ---- llama.cpp (prebuilt release, never upgraded automatically)
-LLAMA_BUILD="b13219"
+LLAMA_BUILD="b13358"
 # Oldest llama.cpp build that can load the output. Used only in the model card note;
 # nothing is downloaded or run with it. Empty means the same as LLAMA_BUILD.
 MIN_LLAMA_BUILD="b12977"
@@ -43,6 +43,9 @@ TOOLS_DIR="$WORK"
 # ---- imatrix
 IMATRIX_SRC_TYPE="q8_0"           # model used to compute the imatrix
 IMATRIX_NGL=all                   # GPU layers for llama-imatrix; lower it if VRAM runs out
+# Compare the imatrix entries with the model's matrix weights after computing it and
+# before quantizing. yes: stop on a mismatch; warn: report only; no: skip the check.
+IMATRIX_CHECK="yes"
 CALIB_URL="https://gist.githubusercontent.com/bartowski1182/eb213dccb3571f863da82e99418f81e8/raw/calibration_datav3.txt"
 
 # ---- quants (file name: $NAME.$QUANT_TAG-<type>.gguf)
@@ -113,6 +116,7 @@ TOOLS_DIR="$WORK"
 THREADS="${THREADS:-$(nproc)}"
 IMATRIX_SRC_TYPE="q8_0"
 IMATRIX_NGL=99
+IMATRIX_CHECK="yes"
 CALIB_URL="https://gist.githubusercontent.com/bartowski1182/eb213dccb3571f863da82e99418f81e8/raw/calibration_datav3.txt"
 QUANT_TAG="i1"
 QUANTS=(Q4_K_M)
@@ -156,6 +160,8 @@ MIN_LLAMA_BUILD="${MIN_LLAMA_BUILD:-$LLAMA_BUILD}"
 [[ $MIN_LLAMA_BUILD =~ ^b[0-9]+$ ]] || die "MIN_LLAMA_BUILD must look like b12343 (got '$MIN_LLAMA_BUILD')"
 [ "${MIN_LLAMA_BUILD#b}" -le "${LLAMA_BUILD#b}" ] || die "MIN_LLAMA_BUILD ($MIN_LLAMA_BUILD) cannot be newer than LLAMA_BUILD ($LLAMA_BUILD)"
 [ ${#QUANTS[@]} -gt 0 ] || die "QUANTS is empty"
+[[ $IMATRIX_CHECK == yes || $IMATRIX_CHECK == warn || $IMATRIX_CHECK == no ]] \
+  || die "IMATRIX_CHECK must be yes, warn or no (got '$IMATRIX_CHECK')"
 case "$MTP_MODE" in
   none) ;;
   download)
@@ -227,6 +233,39 @@ has_mtp() {  # true if the checkpoint in $1 already contains mtp.* tensors
   [ "$r" = yes ]
 }
 
+# check_imatrix IMATRIX MODEL: compare the imatrix entries with the matrix weights of
+# MODEL (same tensor names as the model the imatrix was computed on). On a mismatch with
+# IMATRIX_CHECK=yes the imatrix is renamed to *.incomplete, so the next run recomputes it.
+IMATRIX_OK=""
+check_imatrix() {
+  local imat="$1" model="$2" rc=0
+  [ "$IMATRIX_CHECK" = no ] && return 0
+  [ "$IMATRIX_OK" = "$imat" ] && return 0   # already checked in this run
+  need_py
+  [ -f "$model" ] || die "cannot check the imatrix: $model not found"
+  log "Checking imatrix entries against $(basename "$model")"
+  "$PY" -I "$TOOLS" imatrix-check "$LLAMA/gguf-py" "$model" "$imat" || rc=$?
+  if [ $rc -eq 0 ]; then
+    IMATRIX_OK="$imat"
+    return 0
+  fi
+  if [ $rc -ne 1 ]; then
+    [ "$IMATRIX_CHECK" = warn ] && { echo "WARNING: imatrix check could not run; continuing"; return 0; }
+    die "imatrix check could not run (set IMATRIX_CHECK=warn to skip it)"
+  fi
+  if [ "$IMATRIX_CHECK" = warn ]; then
+    echo "WARNING: the imatrix does not cover every matrix weight; continuing (IMATRIX_CHECK=warn)"
+    return 0
+  fi
+  mv -f "$imat" "$imat.incomplete"
+  die "incomplete imatrix, renamed to $(basename "$imat").incomplete
+The usual cause is llama-imatrix running part of the model outside the GPU: IMATRIX_NGL
+lower than the layer count, or auto. A run with every layer on one device (all on the
+GPU, or -ngl 0 --no-op-offload on the CPU) collects every entry.
+If the list above looks wrong for this architecture, rename the file back and set
+IMATRIX_CHECK=warn."
+}
+
 # ---------------------------------------------------------------- stages
 stage_show() {
   cat <<EOF
@@ -235,7 +274,7 @@ REPO          $REPO
 NAME          $NAME
 llama.cpp     $LLAMA_BUILD ($LLAMA_ASSET) in $TOOLS_DIR
 min build     $MIN_LLAMA_BUILD (model card note only)
-imatrix       from $IMATRIX_SRC_TYPE, ngl=$IMATRIX_NGL
+imatrix       from $IMATRIX_SRC_TYPE, ngl=$IMATRIX_NGL, check=$IMATRIX_CHECK
 quants        $NAME.$QUANT_TAG-{${QUANTS[*]}}.gguf
 mmproj        ${MMPROJ_TYPES[*]:-(none)}
 MTP           $MTP_MODE${MTP_HEAD_REPO:+ from $MTP_HEAD_REPO}${MTP_BASE_REPO:+ (base: $MTP_BASE_REPO)}
@@ -339,11 +378,13 @@ stage_imatrix() {
   build "$IMATRIX" "$BIN/llama-imatrix" \
       -m "$OUT/$NAME-$IMATRIX_SRC_TYPE.gguf" -f "$CALIB" \
       -o @OUT@ -ngl "$IMATRIX_NGL" -t "$THREADS"
+  check_imatrix "$IMATRIX" "$OUT/$NAME-$IMATRIX_SRC_TYPE.gguf"
 }
 
 stage_quant() {
   need_bin
   [ -f "$IMATRIX" ] || die "imatrix not found; run the imatrix stage first"
+  check_imatrix "$IMATRIX" "$OUT/$NAME-bf16.gguf"
   log "Quantizing with imatrix"
   local q
   for q in "${QUANTS[@]}"; do
@@ -676,6 +717,94 @@ def card(argv):
     print(f"wrote {target}")
 
 
+def layer_ranges(nums):
+    """[0, 1, 2, 5, 7, 8] -> '0-2, 5, 7-8'"""
+    out, start, prev = [], None, None
+    for n in sorted(nums):
+        if start is not None and n == prev + 1:
+            prev = n
+            continue
+        if start is not None:
+            out.append(f"{start}-{prev}" if start != prev else f"{start}")
+        start = prev = n
+    if start is not None:
+        out.append(f"{start}-{prev}" if start != prev else f"{start}")
+    return ", ".join(out)
+
+
+def by_kind(names):
+    """Group blk.N.<kind> names by kind, with the layer numbers of each."""
+    kinds = {}
+    for n in names:
+        parts = n.split(".", 2)
+        if len(parts) == 3 and parts[1].isdigit():
+            kinds.setdefault(parts[2], []).append(int(parts[1]))
+        else:
+            kinds.setdefault(n, [])
+    return "\n".join(f"    {k:<36} layers {layer_ranges(v)}" if v else f"    {k}"
+                     for k, v in sorted(kinds.items()))
+
+
+def imatrix_check(argv):
+    """Compare the entries of an imatrix GGUF with the matrix weights of the model.
+
+    llama-imatrix collects one entry per blk.* weight used in a matrix product. The
+    expected set is every blk.*.weight with at least two dimensions, minus norms and
+    convolutions (2D but not matrix products) and minus layers holding the MTP/nextn
+    block, which the imatrix run never executes. Exit 0: complete; 1: mismatch; 2: error.
+    """
+    if len(argv) != 3:
+        sys.exit("usage: imatrix-check GGUF_PY_DIR MODEL.gguf IMATRIX.gguf")
+    sys.path.insert(0, argv[0])  # use the gguf-py from the same llama.cpp tag
+    import gguf
+    try:
+        model = gguf.GGUFReader(argv[1])
+        imat = gguf.GGUFReader(argv[2])
+    except Exception as e:  # legacy .dat imatrix, truncated file, ...
+        print(f"imatrix check: cannot read the files: {e}", file=sys.stderr)
+        sys.exit(2)
+
+    tensors = {t.name: t for t in model.tensors}
+    mtp_layers = {n.split(".")[1] for n in tensors
+                  if n.startswith("blk.") and ("nextn" in n or ".mtp" in n)}
+    expected = set()
+    for n, t in tensors.items():
+        if not (n.startswith("blk.") and n.endswith(".weight")):
+            continue
+        if n.split(".")[1] in mtp_layers:
+            continue
+        if sum(1 for d in t.shape if int(d) > 1) < 2:  # vectors: norms, scales, biases
+            continue
+        last = n[:-len(".weight")].rsplit(".", 1)[-1]
+        if "norm" in last or "conv" in last:
+            continue
+        expected.add(n)
+    if not expected:
+        print("imatrix check: found no matrix weights in the model", file=sys.stderr)
+        sys.exit(2)
+
+    got = {t.name[:-len(".in_sum2")] for t in imat.tensors if t.name.endswith(".in_sum2")}
+    missing = expected - got
+    unknown = got - set(tensors)
+    unexpected = (got & set(tensors)) - expected
+    layers = len({n.split(".")[1] for n in expected})
+    print(f"imatrix check: {len(got & expected)} of {len(expected)} expected entries "
+          f"({layers} layers)" + (f", MTP layer(s) {', '.join(sorted(mtp_layers))} excluded"
+                                  if mtp_layers else ""))
+    if unexpected:
+        print(f"  note: {len(unexpected)} collected entries were not expected "
+              "(the expected set may be off for this architecture):")
+        print(by_kind(unexpected))
+    if missing:
+        print(f"  MISSING {len(missing)} entries:")
+        print(by_kind(missing))
+    if unknown:
+        print(f"  {len(unknown)} entries are not tensors of this model "
+              "(imatrix computed on another model?):")
+        print(by_kind(unknown))
+    sys.exit(1 if missing or unknown else 0)
+
+
 def main():
     cmd = sys.argv[1]
     if cmd == "has-mtp":
@@ -717,6 +846,8 @@ def main():
         print(sum(1 for t in r.tensors if "nextn" in t.name or "mtp" in t.name))
     elif cmd == "card":
         card(sys.argv[2:])
+    elif cmd == "imatrix-check":
+        imatrix_check(sys.argv[2:])
     else:
         sys.exit(f"unknown command {cmd}")
 

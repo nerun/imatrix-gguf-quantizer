@@ -7,7 +7,7 @@ REPO="https://huggingface.co/empero-ai/Qwen3.8-9B-Distill"
 NAME="Qwen3.8-9B-Distill"
 
 # ---- llama.cpp (prebuilt release, never upgraded automatically)
-LLAMA_BUILD="b13219"
+LLAMA_BUILD="b13358"
 # Oldest llama.cpp build that can load the output. Used only in the model card note;
 # nothing is downloaded or run with it. Empty means the same as LLAMA_BUILD.
 MIN_LLAMA_BUILD="b12977"
@@ -18,7 +18,10 @@ TOOLS_DIR="$WORK"
 
 # ---- imatrix
 IMATRIX_SRC_TYPE="q8_0"           # model used to compute the imatrix
-IMATRIX_NGL=26                    # GPU layers for llama-imatrix; lower it if VRAM runs out
+IMATRIX_NGL=all                   # GPU layers for llama-imatrix; lower it if VRAM runs out
+# Compare the imatrix entries with the model's matrix weights after computing it and
+# before quantizing. yes: stop on a mismatch; warn: report only; no: skip the check.
+IMATRIX_CHECK="yes"
 CALIB_URL="https://gist.githubusercontent.com/bartowski1182/eb213dccb3571f863da82e99418f81e8/raw/calibration_datav3.txt"
 
 # ---- quants (file name: $NAME.$QUANT_TAG-<type>.gguf)
