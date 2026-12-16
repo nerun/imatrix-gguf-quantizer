@@ -34,7 +34,7 @@ NAME="model-name"
 LLAMA_BUILD="b13219"
 # Oldest llama.cpp build that can load the output. Used only in the model card note;
 # nothing is downloaded or run with it. Empty means the same as LLAMA_BUILD.
-MIN_LLAMA_BUILD="12977"
+MIN_LLAMA_BUILD="b12977"
 LLAMA_ASSET="ubuntu-vulkan-x64"   # e.g. ubuntu-x64 for CPU only
 # Where llama.cpp, the converter and the Python venv live. Point several model
 # folders at the same directory to share one installation.
@@ -42,7 +42,7 @@ TOOLS_DIR="$WORK"
 
 # ---- imatrix
 IMATRIX_SRC_TYPE="q8_0"           # model used to compute the imatrix
-IMATRIX_NGL=99                    # GPU layers for llama-imatrix; lower it if VRAM runs out
+IMATRIX_NGL=all                   # GPU layers for llama-imatrix; lower it if VRAM runs out
 CALIB_URL="https://gist.githubusercontent.com/bartowski1182/eb213dccb3571f863da82e99418f81e8/raw/calibration_datav3.txt"
 
 # ---- quants (file name: $NAME.$QUANT_TAG-<type>.gguf)
