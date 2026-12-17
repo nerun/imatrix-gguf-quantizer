@@ -23,7 +23,7 @@ The script uses **prebuilt llama.cpp release binaries** (no compilation) and the
 ## Features
 
 - **One config file per model.** Repository, file names, quant list, llama.cpp build, imatrix settings, mmproj types and MTP handling are all set in `quantizer.conf`.
-- **Pinned llama.cpp build.** Downloads one specific release (default `b13358`) and never upgrades it on its own. An existing installation is reused as is.
+- **Pinned llama.cpp build.** Downloads one specific release (default `b13368`) and never upgrades it on its own. An existing installation is reused as is.
 - **imatrix pipeline.** Converts the model to BF16, makes a Q8_0 copy, computes the importance matrix from a calibration text, then quantizes every type in the list from the BF16 using that matrix.
 - **Vision projector.** Optionally converts the mmproj in any number of types (for example `f16` and `q8_0`).
 - **MTP head.** Optionally downloads a ready-made MTP head GGUF, or builds a donor GGUF with the MTP block from the checkpoint, taking the MTP tensors from a base model when the checkpoint lacks them. The result is verified to actually contain MTP tensors.

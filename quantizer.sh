@@ -31,10 +31,10 @@ REPO="owner/model-name"
 NAME="model-name"
 
 # ---- llama.cpp (prebuilt release, never upgraded automatically)
-LLAMA_BUILD="b13358"
+LLAMA_BUILD="b13368"              # = v1.2.0
 # Oldest llama.cpp build that can load the output. Used only in the model card note;
 # nothing is downloaded or run with it. Empty means the same as LLAMA_BUILD.
-MIN_LLAMA_BUILD="b12977"
+MIN_LLAMA_BUILD="b12977"          # = v1.1.1
 LLAMA_ASSET="ubuntu-vulkan-x64"   # e.g. ubuntu-x64 for CPU only
 # Where llama.cpp, the converter and the Python venv live. Point several model
 # folders at the same directory to share one installation.
@@ -51,10 +51,11 @@ CALIB_URL="https://gist.githubusercontent.com/bartowski1182/eb213dccb3571f863da8
 # ---- quants (file name: $NAME.$QUANT_TAG-<type>.gguf)
 QUANT_TAG="i1"
 QUANTS=(
+    IQ1_S IQ1_M
     IQ2_XXS IQ2_XS IQ2_S IQ2_M Q2_K_S Q2_K
     IQ3_XXS IQ3_XS IQ3_S Q3_K_S IQ3_M Q3_K_M Q3_K_L
     IQ4_XS Q4_K_S IQ4_NL Q4_0 Q4_1 Q4_K_M
-    Q5_K_S Q5_K_M
+    Q5_K_S Q5_K_M Q5_0 Q5_1
     Q6_K
 )
 
@@ -63,18 +64,36 @@ MMPROJ_TYPES=()                   # e.g. (f16 q8_0)
 
 # ---- MTP head
 # none     : do nothing
-# download : fetch a ready head GGUF (MTP_HEAD_FILES)
-# build    : convert a donor GGUF (full model + MTP block) from the checkpoint;
-#            if the checkpoint has no mtp.* tensors they are taken from MTP_BASE_REPO
+# download : fetch ready-made MTP head GGUF file(s)
+# build    : make a GGUF with only the MTP head, from REPO
+# The modes are independent: there is no fallback from one to the other.
 MTP_MODE="none"
-# Entries are file names inside MTP_HEAD_REPO, or full Hugging Face file URLs
-# (https://huggingface.co/owner/repo/blob/main/file.gguf), in which case
-# MTP_HEAD_REPO is not needed.
+
+# -- Only used by MTP_MODE=download
+# Repo with the ready-made head, in GGUF format.
 MTP_HEAD_REPO=""
+# Files to fetch: names inside MTP_HEAD_REPO, or full URLs
+# (https://huggingface.co/owner/repo/blob/main/file.gguf), which do not need
+# MTP_HEAD_REPO.
 MTP_HEAD_FILES=()
-MTP_BASE_REPO=""                  # only used by MTP_MODE=build
+
+# -- Only used by MTP_MODE=build
+# Where to copy the mtp.* tensors from when REPO has none. Must be a safetensors
+# repo (usually the original base model, e.g. Qwen/Qwen3.5-9B), NOT a GGUF one.
+MTP_BASE_REPO=""
+# Output type of the generated MTP head GGUF (e.g. q8_0, bf16), which is saved
+# as <NAME>-MTP-donor-<type>.gguf.
 MTP_DONOR_TYPE="q8_0"
-# Keep the MTP block out of the main BF16/quants (needed for imatrix; graft it later).
+
+# -- Used by all MTP modes
+# yes : leave the MTP block out of the main BF16, and so out of all quants
+#       (recommended: with the MTP block, the imatrix computation might fail)
+# no  : keep the MTP block in the main BF16 and quants, if REPO has one
+#       (a head from MTP_HEAD_REPO or MTP_BASE_REPO is never added to them)
+# Has no effect if REPO has no mtp.* tensors.
+# This script does not graft the MTP head into the quants. Do it afterwards with
+# a GGUF grafting tool, such as nerun's fork of buzz's convert.py:
+# https://gist.github.com/nerun/6a3d7333815f60f1ae3c26e235136f2e
 MAIN_NO_MTP="yes"
 
 # ---- model card: the "card" stage writes gguf/README.md for the Hugging Face repo
