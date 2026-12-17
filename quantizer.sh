@@ -285,6 +285,12 @@ If the list above looks wrong for this architecture, rename the file back and se
 IMATRIX_CHECK=warn."
 }
 
+accepts_no_mtp() {  # true if the converter accepts --no-mtp for the architecture in $1
+  local r
+  r="$("$PY" -I "$TOOLS" accepts-no-mtp "$LLAMA" "$1")" || die "could not query the converter about $1"
+  [ "$r" = yes ]
+}
+
 # ---------------------------------------------------------------- stages
 stage_show() {
   cat <<EOF
@@ -370,8 +376,15 @@ stage_convert() {
   log "Converting text model to BF16 GGUF"
   local extra=() help
   help="$("$PY" "$CONVERT" --help)"
-  # Only ask to drop MTP when the checkpoint has it: some architectures reject the flag
-  [ "$MAIN_NO_MTP" = yes ] && [[ $help == *--no-mtp* ]] && has_mtp "$MODEL_DIR" && extra+=(--no-mtp)
+  if [[ $help == *--no-mtp* ]]; then
+    if has_mtp "$MODEL_DIR"; then
+      if [ "$MAIN_NO_MTP" = yes ]; then extra+=(--no-mtp); fi
+    # Without mtp.* tensors the flag is still needed: the Qwen3.5 converter assumes an MTP
+    # block and aborts. Some architectures reject the flag, so ask the converter first.
+    elif accepts_no_mtp "$MODEL_DIR"; then
+      extra+=(--no-mtp)
+    fi
+  fi
   build "$OUT/$NAME-bf16.gguf" "$PY" "$CONVERT" "$MODEL_DIR" \
       --outtype bf16 --outfile @OUT@ "${extra[@]}"
   log "Creating $IMATRIX_SRC_TYPE copy for imatrix computation"
@@ -441,7 +454,7 @@ mtp_download() {
 
 mtp_build() {
   need_py
-  log "Building MTP donor GGUF (full model + MTP block, $MTP_DONOR_TYPE)"
+  log "Building MTP head GGUF ($MTP_DONOR_TYPE)"
   local src="$MODEL_DIR" donor="$OUT/$NAME-MTP-donor-$MTP_DONOR_TYPE.gguf" n
   if has_mtp "$MODEL_DIR"; then
     echo "Checkpoint contains mtp.* tensors; using them."
@@ -451,7 +464,7 @@ mtp_build() {
     "$PY" -I "$TOOLS" merge "$MODEL_DIR" "$BASE_DIR" "$MERGED_DIR"
     src="$MERGED_DIR"
   fi
-  # Newer converters leave MTP out unless --mtp is given.
+  # --mtp exports only the MTP head (plus embeddings and output); older converters lack it.
   local extra=() help
   help="$("$PY" "$CONVERT" --help)"
   [[ $help =~ (^|[^-a-z])--mtp([^-a-z]|$) ]] && extra+=(--mtp)
@@ -828,6 +841,17 @@ def main():
     cmd = sys.argv[1]
     if cmd == "has-mtp":
         print("yes" if any(is_mtp(k) for k, _ in distill_keys(sys.argv[2])) else "no")
+    elif cmd == "accepts-no-mtp":
+        llama, model = sys.argv[2:4]
+        sys.path[:0] = [llama, str(Path(llama) / "gguf-py")]
+        try:
+            from conversion import get_model_class
+            hp = json.loads((Path(model) / "config.json").read_text())
+            arch = (hp.get("text_config") or {}).get("architectures") or hp.get("architectures")
+            ok = getattr(get_model_class(arch[0]), "supports_mtp_export", False)
+        except (ImportError, NotImplementedError, TypeError, IndexError):
+            ok = False  # old converter or unknown architecture: do not pass the flag
+        print("yes" if ok else "no")
     elif cmd == "shards":
         idx = Path(sys.argv[2]) / "model.safetensors.index.json"
         if not idx.exists():  # single-file checkpoint: the whole file is needed
